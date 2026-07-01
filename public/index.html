@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rubberfit · Dashboard</title>
+<style>
+  :root{--bg:#0f172a;--bg2:#1e293b;--card:#1e293b;--line:#334155;--gold:#fbbf24;--txt:#e2e8f0;--mut:#94a3b8;--green:#34d399;--blue:#60a5fa;--red:#f87171}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.5}
+  .wrap{max-width:1100px;margin:0 auto;padding:0 16px 80px}
+  header{padding:28px 0 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+  .brand{font-size:22px;font-weight:800}.brand span{color:var(--gold)}
+  .meta{color:var(--mut);font-size:13px;display:flex;align-items:center;gap:12px}
+  .btn{background:var(--gold);color:#0f172a;border:none;font-weight:700;padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px}
+  .btn:disabled{opacity:.5;cursor:wait}
+  .tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:24px;overflow-x:auto}
+  .tab{background:none;border:none;color:var(--mut);padding:12px 16px;cursor:pointer;font-size:14px;font-weight:600;border-bottom:2px solid transparent;white-space:nowrap}
+  .tab.active{color:var(--gold);border-bottom-color:var(--gold)}
+  .panel{display:none}.panel.active{display:block}
+  .grid{display:grid;gap:16px}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .cols2{grid-template-columns:1fr 1fr}.cols3{grid-template-columns:repeat(3,1fr)}
+  @media(max-width:720px){.cols2,.cols3{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .card h3{font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.4px;margin-bottom:14px;font-weight:600}
+  .n{font-size:26px;font-weight:800;color:#fff}.n.gold{color:var(--gold)}.n.green{color:var(--green)}.n.blue{color:var(--blue)}.n.red{color:var(--red)}
+  .l{font-size:13px;color:var(--mut);margin-top:4px}
+  .delta{font-size:13px;font-weight:600}.delta.up{color:var(--green)}.delta.down{color:var(--red)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+  th{color:var(--mut);font-weight:600;font-size:12px;text-transform:uppercase}
+  td.r,th.r{text-align:right}
+  .bar-row{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:12px}
+  .bar-row .lbl{width:60px;color:var(--mut);flex-shrink:0;font-variant-numeric:tabular-nums}
+  .bar-track{flex:1;background:#0b1220;border-radius:6px;overflow:hidden;height:20px}
+  .bar-fill{height:100%;background:linear-gradient(90deg,var(--gold),#f59e0b);border-radius:6px;min-width:2px}
+  .bar-val{width:78px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums;font-size:11px}
+  .pill{display:inline-block;font-size:11px;padding:2px 9px;border-radius:999px;font-weight:600}
+  .pill.win{background:rgba(52,211,153,.15);color:var(--green)}
+  .pill.open{background:rgba(96,165,250,.15);color:var(--blue)}
+  .pill.lost{background:rgba(248,113,113,.15);color:var(--red)}
+  .pill.ok{background:rgba(52,211,153,.15);color:var(--green)}
+  .pill.no{background:rgba(248,113,113,.15);color:var(--red)}
+  .loading{text-align:center;padding:80px;color:var(--mut)}
+  .spin{display:inline-block;width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--gold);border-radius:50%;animation:s 1s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">Rubber<span>fit</span> · Dashboard</div>
+    <div class="meta"><span id="stamp">—</span><button class="btn" id="refresh">↻ Actualizar</button></div>
+  </header>
+  <div class="tabs">
+    <button class="tab active" data-t="ventas">Ventas</button>
+    <button class="tab" data-t="pipeline">Pipeline</button>
+    <button class="tab" data-t="clientes">Clientes</button>
+    <button class="tab" data-t="inventario">Inventario</button>
+    <button class="tab" data-t="salud">Salud integración</button>
+  </div>
+  <div id="content"><div class="loading"><div class="spin"></div><p style="margin-top:16px">Cargando datos de Shopify + GHL…</p></div></div>
+</div>
+
+<script>
+const cop = n => "$" + Math.round(n||0).toLocaleString("es-CO");
+const el = document.getElementById("content");
+let DATA = null, TAB = "ventas";
+
+async function load(force){
+  const b = document.getElementById("refresh"); b.disabled = true; b.textContent = "…";
+  try{
+    const r = await fetch("/api/data" + (force?"?refresh=1":""));
+    DATA = await r.json();
+    document.getElementById("stamp").textContent = "Actualizado " + new Date(DATA.generatedAt).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"});
+    render();
+  }catch(e){ el.innerHTML = `<div class="card" style="color:var(--red)">Error cargando datos: ${e.message}</div>`; }
+  b.disabled = false; b.textContent = "↻ Actualizar";
+}
+
+function delta(cur,prev){
+  if(!prev) return "";
+  const d = Math.round((cur-prev)/prev*100);
+  return `<span class="delta ${d>=0?'up':'down'}">${d>=0?'▲':'▼'} ${Math.abs(d)}% vs mes ant.</span>`;
+}
+
+function render(){
+  if(!DATA) return;
+  const d = DATA;
+  const views = {
+    ventas: () => {
+      const max = Math.max(...d.sales.months.map(m=>m.sales),1);
+      return `
+      <div class="grid kpis">
+        <div class="card"><div class="n gold">${cop(d.sales.totalSales)}</div><div class="l">Ventas totales (pagadas)</div></div>
+        <div class="card"><div class="n">${d.sales.paidOrders}</div><div class="l">Pedidos pagados</div></div>
+        <div class="card"><div class="n">${cop(d.sales.avgTicket)}</div><div class="l">Ticket promedio</div></div>
+        <div class="card"><div class="n blue">${cop(d.sales.thisMonth.sales)}</div><div class="l">Este mes (${d.sales.thisMonth.orders} pedidos) ${delta(d.sales.thisMonth.sales,d.sales.lastMonth.sales)}</div></div>
+      </div>
+      <div class="card" style="margin-top:16px"><h3>Ventas mensuales (COP)</h3>${
+        d.sales.months.map(m=>`<div class="bar-row"><span class="lbl">${m.month}</span><span class="bar-track"><span class="bar-fill" style="width:${(m.sales/max*100).toFixed(1)}%"></span></span><span class="bar-val">${cop(m.sales)}</span></div>`).join("")
+      }</div>
+      <div class="card" style="margin-top:16px;overflow-x:auto"><h3>Top productos por ingreso</h3><table><thead><tr><th>Producto</th><th class="r">Uds</th><th class="r">Ingreso</th></tr></thead><tbody>${
+        d.topProducts.map(p=>`<tr><td>${p.name}</td><td class="r">${p.units}</td><td class="r">${cop(p.revenue)}</td></tr>`).join("")
+      }</tbody></table></div>`;
+    },
+    pipeline: () => {
+      const p = d.pipeline; const tot = p.won.sum+p.open.sum;
+      return `<div class="grid cols3">
+        <div class="card"><span class="pill win">Ganadas</span><div class="n green" style="margin-top:10px">${cop(p.won.sum)}</div><div class="l">${p.won.n} ventas pagadas</div></div>
+        <div class="card"><span class="pill open">Abiertas</span><div class="n blue" style="margin-top:10px">${cop(p.open.sum)}</div><div class="l">${p.open.n} contraentrega/pendientes</div></div>
+        <div class="card"><span class="pill lost">Perdidas</span><div class="n red" style="margin-top:10px">${p.lost.n}</div><div class="l">reembolsos/cancelados · ${cop(p.lost.sum)}</div></div>
+      </div>
+      <div class="card" style="margin-top:16px"><h3>Distribución del pipeline</h3>
+        <div class="bar-row"><span class="lbl" style="width:90px">Ganado</span><span class="bar-track"><span class="bar-fill" style="width:${tot?p.won.sum/tot*100:0}%;background:var(--green)"></span></span><span class="bar-val">${cop(p.won.sum)}</span></div>
+        <div class="bar-row"><span class="lbl" style="width:90px">Abierto</span><span class="bar-track"><span class="bar-fill" style="width:${tot?p.open.sum/tot*100:0}%;background:var(--blue)"></span></span><span class="bar-val">${cop(p.open.sum)}</span></div>
+        <p class="l" style="margin-top:12px">Refleja el estado real de los pedidos de Shopify, equivalente al Marketing Pipeline en GHL.</p>
+      </div>`;
+    },
+    clientes: () => {
+      const c = d.customers;
+      return `<div class="grid kpis">
+        <div class="card"><div class="n gold">${c.total}</div><div class="l">Clientes totales</div></div>
+        <div class="card"><div class="n green">${c.recurrentes}</div><div class="l">Recurrentes</div></div>
+        <div class="card"><div class="n">${c.nuevos}</div><div class="l">Una sola compra</div></div>
+        <div class="card"><div class="n blue">${c.repeatRate}%</div><div class="l">Tasa de recompra</div></div>
+      </div>
+      <div class="card" style="margin-top:16px;overflow-x:auto"><h3>Top clientes por gasto</h3><table><thead><tr><th>Cliente</th><th class="r">Pedidos</th><th class="r">Gastado</th></tr></thead><tbody>${
+        c.top.map(x=>`<tr><td>${x.name||"—"}</td><td class="r">${x.orders}</td><td class="r">${cop(x.spent)}</td></tr>`).join("")
+      }</tbody></table></div>`;
+    },
+    inventario: () => {
+      const i = d.inventory;
+      return `<div class="grid kpis">
+        <div class="card"><div class="n gold">${i.products}</div><div class="l">Productos</div></div>
+        <div class="card"><div class="n">${i.totalUnits}</div><div class="l">Unidades en stock</div></div>
+        <div class="card"><div class="n red">${i.negative.length}</div><div class="l">Con stock negativo</div></div>
+        <div class="card"><div class="n">${i.zero.length}</div><div class="l">Agotados (activos)</div></div>
+      </div>
+      ${i.negative.length?`<div class="card" style="margin-top:16px;overflow-x:auto"><h3>🔴 Stock negativo (sobreventa)</h3><table><tbody>${i.negative.map(x=>`<tr><td>${x.label}</td><td class="r" style="color:var(--red)">${x.stock} uds</td></tr>`).join("")}</tbody></table></div>`:""}
+      ${i.zero.length?`<div class="card" style="margin-top:16px;overflow-x:auto"><h3>🟡 Agotados</h3><table><tbody>${i.zero.map(x=>`<tr><td>${x.label}</td><td class="r">${cop(x.price)}</td></tr>`).join("")}</tbody></table></div>`:""}`;
+    },
+    salud: () => {
+      const okc = d.health.filter(h=>h.inGhl).length;
+      return `<div class="grid kpis">
+        <div class="card"><div class="n green">${okc}/${d.health.length}</div><div class="l">Últimos pedidos en GHL</div></div>
+        <div class="card"><div class="n">2</div><div class="l">Webhooks activos (paid + create)</div></div>
+      </div>
+      <div class="card" style="margin-top:16px;overflow-x:auto"><h3>Últimos pedidos · ¿sincronizados en GHL?</h3><table><thead><tr><th>Pedido</th><th>Fecha</th><th class="r">Total</th><th>Pago</th><th>GHL</th></tr></thead><tbody>${
+        d.health.map(h=>`<tr><td>${h.name}</td><td>${new Date(h.date).toLocaleDateString("es-CO",{timeZone:"America/Bogota"})}</td><td class="r">${cop(h.total)}</td><td>${h.status}</td><td>${h.inGhl===null?'<span class="pill">?</span>':h.inGhl?'<span class="pill ok">✓ sí</span>':'<span class="pill no">✗ no</span>'}</td></tr>`).join("")
+      }</tbody></table><p class="l" style="margin-top:12px">Si un pedido reciente aparece como "✗ no", revisar el workflow de n8n.</p></div>`;
+    },
+  };
+  el.innerHTML = views[TAB]();
+}
+
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>{
+  document.querySelectorAll(".tab").forEach(x=>x.classList.remove("active"));
+  t.classList.add("active"); TAB = t.dataset.t; render();
+}));
+document.getElementById("refresh").addEventListener("click",()=>load(true));
+load(false);
+</script>
+</body>
+</html>

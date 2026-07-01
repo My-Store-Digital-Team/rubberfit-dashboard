@@ -1,0 +1,29 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: rubberfit-dashboard:latest
+    container_name: rubberfit-dashboard
+    restart: unless-stopped
+    environment:
+      - PORT=8080
+      - CACHE_MS=600000
+      - SHOPIFY_STORE_URL=${SHOPIFY_STORE_URL}
+      - SHOPIFY_ACCESS_TOKEN=${SHOPIFY_ACCESS_TOKEN}
+      - GHL_API_TOKEN=${GHL_API_TOKEN}
+      - GHL_LOCATION_ID=${GHL_LOCATION_ID}
+      - DASH_USER=${DASH_USER}
+      - DASH_PASSWORD=${DASH_PASSWORD}
+    networks:
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.rubberfit-dashboard.entrypoints=websecure
+      - traefik.http.routers.rubberfit-dashboard.rule=Host(`rubberfit.mystoredigital.cloud`)
+      - traefik.http.routers.rubberfit-dashboard.tls.certresolver=letsencrypt
+      - traefik.http.services.rubberfit-dashboard.loadbalancer.server.port=8080
+
+networks:
+  dokploy-network:
+    external: true
